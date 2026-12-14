@@ -294,6 +294,17 @@ This will create an `android/build/outputs/apk/espeak-release-unsigned.apk` file
 
 ### Signing the APK
 
+On Windows, run this from the repository root to build and sign the release
+with an existing keystore.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\android\build-signed-release.ps1 -KeystorePath 'D:\Private\espeak-release.jks' -KeyAlias espeak
+```
+
+The launcher prompts for the passwords without displaying them and passes them
+to the Gradle process through its environment. The signed APK is written to
+`android/build/outputs/apk/release/`.
+
 In order to install the built APK you need to self-sign the package. You can do
 this by:
 
