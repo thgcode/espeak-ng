@@ -31,7 +31,6 @@ import android.os.Bundle;
 import android.speech.tts.TextToSpeech.Engine;
 import android.util.Log;
 
-import com.reecedunn.espeak.SpeechSynthesis.SynthReadyCallback;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -97,7 +96,7 @@ public class CheckVoiceData extends Activity {
             return;
         }
 
-        final SpeechSynthesis engine = new SpeechSynthesis(storageContext, mSynthReadyCallback);
+        final SpeechSynthesis engine = new SpeechSynthesis(storageContext, null);
         final List<Voice> voices = engine.getAvailableVoices();
 
         for (Voice voice : voices) {
@@ -114,16 +113,4 @@ public class CheckVoiceData extends Activity {
         setResult(result, returnData);
         finish();
     }
-
-    private final SynthReadyCallback mSynthReadyCallback = new SynthReadyCallback() {
-        @Override
-        public void onSynthDataReady(byte[] audioData) {
-            // Do nothing.
-        }
-
-        @Override
-        public void onSynthDataComplete() {
-            // Do nothing.
-        }
-    };
 }

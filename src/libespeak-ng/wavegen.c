@@ -116,6 +116,8 @@ static int const_f0 = 0;
 intptr_t wcmdq[N_WCMDQ][4];
 int wcmdq_head = 0;
 int wcmdq_tail = 0;
+static bool wavegen_resume = false;
+static int echo_complete = 0;
 
 // pitch,speed,
 const int embedded_default[N_EMBEDDED_VALUES]    = { 0,     50, espeakRATE_NORMAL, 100, 50,  0,  0, 0, espeakRATE_NORMAL, 0, 0, 0, 0, 0, 0 };
@@ -234,24 +236,6 @@ static const unsigned char pitch_adjust_tab[MAX_PITCH_VALUE+1] = {
 	242, 246, 249, 252, 254, 255
 };
 
-void WcmdqStop(void)
-{
-	wcmdq_head = 0;
-	wcmdq_tail = 0;
-
-#if USE_LIBSONIC
-	if (sonicSpeedupStream != NULL) {
-		sonicDestroyStream(sonicSpeedupStream);
-		sonicSpeedupStream = NULL;
-	}
-#endif
-
-#if USE_MBROLA
-	if (mbrola_name[0] != 0)
-		MbrolaReset();
-#endif
-}
-
 int WcmdqFree(void)
 {
 	int i;
@@ -276,6 +260,39 @@ static void WcmdqIncHead(void)
 	MAKE_MEM_UNDEFINED(&wcmdq[wcmdq_head], sizeof(wcmdq[wcmdq_head]));
 	wcmdq_head++;
 	if (wcmdq_head >= N_WCMDQ) wcmdq_head = 0;
+}
+
+void WcmdqStop(void)
+{
+	while (WcmdqUsed() > 0) {
+		intptr_t *q = wcmdq[wcmdq_head];
+		switch (q[0] & 0xff)
+		{
+		case WCMD_PHONEME_ALIGNMENT:
+			free((void *)q[1]);
+			break;
+		case WCMD_VOICE:
+			free((void *)q[2]);
+			break;
+		}
+		WcmdqIncHead();
+	}
+	wcmdq_head = 0;
+	wcmdq_tail = 0;
+	wavegen_resume = false;
+	echo_complete = 0;
+
+#if USE_LIBSONIC
+	if (sonicSpeedupStream != NULL) {
+		sonicDestroyStream(sonicSpeedupStream);
+		sonicSpeedupStream = NULL;
+	}
+#endif
+
+#if USE_MBROLA
+	if (mbrola_name[0] != 0)
+		MbrolaReset();
+#endif
 }
 
 #define PEAKSHAPEW 256
@@ -1262,8 +1279,6 @@ static int WavegenFill2(void)
 	int length;
 	int result;
 	int marker_type;
-	static bool resume = false;
-	static int echo_complete = 0;
 
 	if (wdata.pitch < 102400)
 		wdata.pitch = 102400; // min pitch, 25 Hz  (25 << 12)
@@ -1272,8 +1287,8 @@ static int WavegenFill2(void)
 		if (WcmdqUsed() <= 0) {
 			if (echo_complete > 0) {
 				// continue to play silence until echo is completed
-				resume = PlaySilence(echo_complete, resume);
-				if (resume == true)
+				wavegen_resume = PlaySilence(echo_complete, wavegen_resume);
+				if (wavegen_resume)
 					return 0; // not yet finished
 			}
 			return 1; // queue empty, close sound channel
@@ -1296,14 +1311,14 @@ static int WavegenFill2(void)
 		}
 			break;
 		case WCMD_PAUSE:
-			if (resume == false)
+			if (!wavegen_resume)
 				echo_complete -= length;
 			wdata.n_mix_wavefile = 0;
 			wdata.amplitude_fmt = 100;
 #if USE_KLATT
 			KlattReset(1);
 #endif
-			result = PlaySilence(length, resume);
+			result = PlaySilence(length, wavegen_resume);
 			break;
 		case WCMD_WAVE:
 			echo_complete = echo_length;
@@ -1311,7 +1326,7 @@ static int WavegenFill2(void)
 #if USE_KLATT
 			KlattReset(1);
 #endif
-			result = PlayWave(length, resume, (unsigned char *)q[2], q[3] & 0xff, q[3] >> 8);
+			result = PlayWave(length, wavegen_resume, (unsigned char *)q[2], q[3] & 0xff, q[3] >> 8);
 			break;
 		case WCMD_WAVE2:
 			// wave file to be played at the same time as synthesis
@@ -1331,14 +1346,14 @@ static int WavegenFill2(void)
 			wdata.n_mix_wavefile = 0; // ... and drop through to WCMD_SPECT case
 		case WCMD_SPECT:
 			echo_complete = echo_length;
-			result = Wavegen(length & 0xffff, q[1] >> 16, resume, (frame_t *)q[2], (frame_t *)q[3], wvoice);
+			result = Wavegen(length & 0xffff, q[1] >> 16, wavegen_resume, (frame_t *)q[2], (frame_t *)q[3], wvoice);
 			break;
 #if USE_KLATT
 		case WCMD_KLATT2: // as WCMD_SPECT but stop any concurrent wave file
 			wdata.n_mix_wavefile = 0; // ... and drop through to WCMD_SPECT case
 		case WCMD_KLATT:
 			echo_complete = echo_length;
-			result = Wavegen_Klatt(length & 0xffff, resume, (frame_t *)q[2], (frame_t *)q[3], &wdata, wvoice);
+			result = Wavegen_Klatt(length & 0xffff, wavegen_resume, (frame_t *)q[2], (frame_t *)q[3], &wdata, wvoice);
 			break;
 #endif
 		case WCMD_MARKER:
@@ -1358,7 +1373,7 @@ static int WavegenFill2(void)
 #if USE_MBROLA
 		case WCMD_MBROLA_DATA:
 			if (wvoice != NULL)
-				result = MbrolaFill(length, resume, (general_amplitude * wvoice->voicing)/64);
+				result = MbrolaFill(length, wavegen_resume, (general_amplitude * wvoice->voicing)/64);
 			break;
 #endif
 		case WCMD_FMT_AMPLITUDE:
@@ -1380,9 +1395,9 @@ static int WavegenFill2(void)
 
 		if (result == 0) {
 			WcmdqIncHead();
-			resume = false;
+			wavegen_resume = false;
 		} else
-			resume = true;
+			wavegen_resume = true;
 	}
 
 	return 0;

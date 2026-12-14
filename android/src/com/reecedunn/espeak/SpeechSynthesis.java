@@ -255,23 +255,12 @@ public class SpeechSynthesis {
     /** Which punctuation characters to announce. */
     public final Parameter Punctuation = new Parameter(5, 0, 2, UnitType.Punctuation);
 
-    public void synthesize(String text, boolean isSsml) {
-        nativeSynthesize(text, isSsml);
+    public boolean synthesize(String text, boolean isSsml) {
+        return nativeSynthesize(text, isSsml);
     }
 
-    public void stop() {
-        nativeStop();
-    }
-
-    private void nativeSynthCallback(byte[] audioData) {
-        if (mCallback == null)
-            return;
-
-        if (audioData == null) {
-            mCallback.onSynthDataComplete();
-        } else {
-            mCallback.onSynthDataReady(audioData);
-        }
+    private boolean nativeSynthCallback(byte[] audioData) {
+        return mCallback == null || mCallback.onSynthDataReady(audioData);
     }
 
     private void attemptInit() {
@@ -327,12 +316,8 @@ public class SpeechSynthesis {
 
     private native final boolean nativeSynthesize(String text, boolean isSsml);
 
-    private native final boolean nativeStop();
-
     public interface SynthReadyCallback {
-        void onSynthDataReady(byte[] audioData);
-
-        void onSynthDataComplete();
+        boolean onSynthDataReady(byte[] audioData);
     }
 
     public static String getIanaLanguageCode(String code) {

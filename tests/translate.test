@@ -4,6 +4,9 @@
 
 # word lookup
 test_phon en "h@l'oU" "hello"
+test_phon en "h@l'oU" "ℎ𝑒𝑙𝑙𝑜" "mathematical italic word"
+test_phon en "h@l'oU" "𝐡𝐞𝐥𝐥𝐨" "mathematical bold word"
+test_phon en "h@l'oU" "h𝙚l𝒍o" "mixed plain and mathematical bold italic letters"
 
 # correct word stress
 test_phon en "s'VmTIN Imp'o@t@nt" "something important"

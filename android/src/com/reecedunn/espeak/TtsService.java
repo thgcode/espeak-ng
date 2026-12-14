@@ -66,7 +66,16 @@ public class TtsService extends TextToSpeechService {
     private static final boolean DEBUG = BuildConfig.DEBUG;
 
     private SpeechSynthesis mEngine;
-    private SynthesisCallback mCallback;
+    private volatile ActiveSynthesis mActiveSynthesis;
+
+    private static final class ActiveSynthesis {
+        final SynthesisCallback callback;
+        volatile boolean stopped;
+
+        ActiveSynthesis(SynthesisCallback callback) {
+            this.callback = callback;
+        }
+    }
 
     private final Map<String, Voice> mAvailableVoices = new HashMap<String, Voice>();
     protected Voice mMatchingVoice = null;
@@ -94,15 +103,15 @@ public class TtsService extends TextToSpeechService {
      * Sets up the native eSpeak engine.
      */
     private void initializeTtsEngine() {
-        if (mEngine != null) {
-            mEngine.stop();
-            mEngine = null;
-        }
-
-        mEngine = new SpeechSynthesis(storageContext, mSynthCallback);
-        mAvailableVoices.clear();
-        for (Voice voice : mEngine.getAvailableVoices()) {
-            mAvailableVoices.put(voice.name, voice);
+        stopActiveSynthesis();
+        synchronized (this) {
+            mEngine = new SpeechSynthesis(storageContext, mSynthCallback);
+            synchronized (mAvailableVoices) {
+                mAvailableVoices.clear();
+                for (Voice voice : mEngine.getAvailableVoices()) {
+                    mAvailableVoices.put(voice.name, voice);
+                }
+            }
         }
 
         final Intent intent = new Intent(ESPEAK_INITIALIZED);
@@ -250,7 +259,15 @@ public class TtsService extends TextToSpeechService {
     protected void onStop() {
         Log.i(TAG, "Received stop request.");
 
-        mEngine.stop();
+        stopActiveSynthesis();
+    }
+
+    private void stopActiveSynthesis() {
+        // The synthesis thread handles native cancellation through the audio callback.
+        final ActiveSynthesis active = mActiveSynthesis;
+        if (active != null) {
+            active.stopped = true;
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -281,12 +298,32 @@ public class TtsService extends TextToSpeechService {
 
     @Override
     protected synchronized void onSynthesizeText(SynthesisRequest request, SynthesisCallback callback) {
-        if (mMatchingVoice == null)
-            return;
+        final ActiveSynthesis active = new ActiveSynthesis(callback);
+        mActiveSynthesis = active;
+        try {
+            synthesizeRequest(request, active);
+        } finally {
+            mActiveSynthesis = null;
+            callback.done();
+        }
+    }
+
+    private void synthesizeRequest(SynthesisRequest request, ActiveSynthesis active) {
+        final SynthesisCallback callback = active.callback;
+        if (mMatchingVoice == null) {
+            onLoadLanguage(request.getLanguage(), request.getCountry(), request.getVariant());
+
+            if (mMatchingVoice == null) {
+                callback.error();
+                return;
+            }
+        }
 
         String text = getRequestString(request);
-        if (text == null)
+        if (text == null) {
+            callback.error();
             return;
+        }
 
         if (DEBUG) {
             Log.i(TAG, "Received synthesis request: {language=\"" + mMatchingVoice.name + "\"}");
@@ -305,8 +342,10 @@ public class TtsService extends TextToSpeechService {
             text = text.substring(text.indexOf("?>") + 2).trim();
         }
 
-        mCallback = callback;
-        mCallback.start(mEngine.getSampleRate(), mEngine.getAudioFormat(), mEngine.getChannelCount());
+        if (active.stopped || callback.start(mEngine.getSampleRate(), mEngine.getAudioFormat(),
+                mEngine.getChannelCount()) != TextToSpeech.SUCCESS || text.isEmpty()) {
+            return;
+        }
 
         final VoiceSettings settings = new VoiceSettings(PreferenceManager.getDefaultSharedPreferences(storageContext), mEngine);
         mEngine.setVoice(mMatchingVoice, settings.getVoiceVariant());
@@ -316,7 +355,12 @@ public class TtsService extends TextToSpeechService {
         mEngine.Volume.setValue(settings.getVolume());
         mEngine.Punctuation.setValue(settings.getPunctuationLevel());
         mEngine.setPunctuationCharacters(settings.getPunctuationCharacters());
-        mEngine.synthesize(text, text.startsWith("<speak"));
+
+        // Applying the voice can queue native work. Enter synthesis so its callback
+        // can cancel and clear that work if a stop arrived during setup.
+        if (!mEngine.synthesize(text, text.startsWith("<speak")) && !active.stopped) {
+            callback.error();
+        }
     }
 
     /**
@@ -324,26 +368,28 @@ public class TtsService extends TextToSpeechService {
      */
     private final SpeechSynthesis.SynthReadyCallback mSynthCallback = new SynthReadyCallback() {
         @Override
-        public void onSynthDataReady(byte[] audioData) {
+        public boolean onSynthDataReady(byte[] audioData) {
+            final ActiveSynthesis active = mActiveSynthesis;
+            if (active == null || active.stopped) {
+                return false;
+            }
             if ((audioData == null) || (audioData.length == 0)) {
-                onSynthDataComplete();
-                return;
+                return true;
             }
 
-            final int maxBytesToCopy = mCallback.getMaxBufferSize();
+            final SynthesisCallback callback = active.callback;
+            final int maxBytesToCopy = callback.getMaxBufferSize();
 
             int offset = 0;
 
-            while (offset < audioData.length) {
+            while (offset < audioData.length && !active.stopped) {
                 final int bytesToWrite = Math.min(maxBytesToCopy, (audioData.length - offset));
-                mCallback.audioAvailable(audioData, offset, bytesToWrite);
+                if (callback.audioAvailable(audioData, offset, bytesToWrite) != TextToSpeech.SUCCESS) {
+                    return false;
+                }
                 offset += bytesToWrite;
             }
-        }
-
-        @Override
-        public void onSynthDataComplete() {
-            mCallback.done();
+            return !active.stopped;
         }
     };
 }

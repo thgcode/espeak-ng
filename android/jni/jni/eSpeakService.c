@@ -88,37 +88,44 @@ static wchar_t *unicode_string(JNIEnv *env, jstring str)
 //@}
 
 #define LOG_TAG "eSpeakService"
-#define DEBUG true
+#define DEBUG false
 
 enum synthesis_result {
   SYNTH_CONTINUE = 0,
   SYNTH_ABORT = 1
 };
 
-static JavaVM *jvm = NULL;
 jmethodID METHOD_nativeSynthCallback;
 
-static JNIEnv *getJniEnv() {
-  JNIEnv *env = NULL;
-  (*jvm)->AttachCurrentThread(jvm, &env, NULL);
-  return env;
-}
+struct synthesis_context {
+  JNIEnv *env;
+  jobject object;
+  bool stopped;
+};
 
 /* Callback from espeak.  Should call back to the TTS API */
 static int SynthCallback(short *audioData, int numSamples,
                          espeak_EVENT *events) {
-  JNIEnv *env = getJniEnv();
-  jobject object = (jobject)events->user_data;
-
-  if (numSamples < 1) {
-    (*env)->CallVoidMethod(env, object, METHOD_nativeSynthCallback, NULL);
-    return SYNTH_ABORT;
-  } else {
-    jbyteArray arrayAudioData = (*env)->NewByteArray(env, numSamples * 2);
+  // Synchronous output calls back on the thread that entered nativeSynthesize.
+  struct synthesis_context *context = events->user_data;
+  JNIEnv *env = context->env;
+  jbyteArray arrayAudioData = NULL;
+  if (numSamples > 0) {
+    arrayAudioData = (*env)->NewByteArray(env, numSamples * 2);
+    if (arrayAudioData == NULL) {
+      context->stopped = true;
+      return SYNTH_ABORT;
+    }
     (*env)->SetByteArrayRegion(env, arrayAudioData, 0, (numSamples * 2), (jbyte *) audioData);
-    (*env)->CallVoidMethod(env, object, METHOD_nativeSynthCallback, arrayAudioData);
-    return SYNTH_CONTINUE;
   }
+  if (!(*env)->ExceptionCheck(env)) {
+    context->stopped = !(*env)->CallBooleanMethod(env, context->object,
+                                                 METHOD_nativeSynthCallback, arrayAudioData);
+  }
+  context->stopped |= (*env)->ExceptionCheck(env);
+  if (arrayAudioData != NULL)
+    (*env)->DeleteLocalRef(env, arrayAudioData);
+  return context->stopped || numSamples < 1 ? SYNTH_ABORT : SYNTH_CONTINUE;
 }
 
 #ifdef __cplusplus
@@ -127,7 +134,6 @@ extern "C" {
 
 JNIEXPORT jint
 JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
-  jvm = vm;
   JNIEnv *env;
 
   if ((*vm)->GetEnv(vm, (void **) &env, JNI_VERSION_1_6) != JNI_OK) {
@@ -142,9 +148,8 @@ JNIEXPORT jboolean
 JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeClassInit(
     JNIEnv* env, jclass clazz) {
   if (DEBUG) LOGV("%s", __FUNCTION__);
-  METHOD_nativeSynthCallback = (*env)->GetMethodID(env, clazz, "nativeSynthCallback", "([B)V");
-
-  return JNI_TRUE;
+  METHOD_nativeSynthCallback = (*env)->GetMethodID(env, clazz, "nativeSynthCallback", "([B)Z");
+  return METHOD_nativeSynthCallback != NULL;
 }
 
 JNIEXPORT jint
@@ -269,7 +274,9 @@ JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeSetParameter(
 
   switch (result) {
     case EE_OK:             return JNI_TRUE;
-    case EE_INTERNAL_ERROR: LOGE("espeak_SetParameter: internal error."); break;
+    case EE_INTERNAL_ERROR: {LOGE("espeak_SetParameter: internal error.");
+break;
+}
     case EE_BUFFER_FULL:    LOGE("espeak_SetParameter: buffer full."); break;
     case EE_NOT_FOUND:      LOGE("espeak_SetParameter: not found."); break;
   }
@@ -307,6 +314,10 @@ JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeSynthesize(
     JNIEnv *env, jobject object, jstring text, jboolean isSsml) {
   if (DEBUG) LOGV("%s", __FUNCTION__);
   const char *c_text = text ? (*env)->GetStringUTFChars(env, text, NULL) : NULL;
+  if (c_text == NULL)
+    return JNI_FALSE;
+
+  struct synthesis_context context = { env, object, false };
   unsigned int unique_identifier;
 
   espeak_SetSynthCallback(SynthCallback);
@@ -314,10 +325,11 @@ JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeSynthesize(
                POS_CHARACTER, 0, // end position (0 means no end position)
                isSsml ? espeakCHARS_UTF8 | espeakSSML // UTF-8 encoded SSML
                       : espeakCHARS_UTF8,             // UTF-8 encoded text
-               &unique_identifier, object);
-  espeak_Synchronize();
+               &unique_identifier, &context);
+  if (context.stopped)
+    espeak_Cancel();
 
-  if (c_text) (*env)->ReleaseStringUTFChars(env, text, c_text);
+  (*env)->ReleaseStringUTFChars(env, text, c_text);
 
   switch (result) {
     case EE_OK:             return JNI_TRUE;
@@ -326,16 +338,7 @@ JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeSynthesize(
     case EE_NOT_FOUND:      LOGE("espeak_Synth: not found."); break;
   }
 
-  return JNI_TRUE;
-}
-
-JNIEXPORT jboolean
-JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeStop(
-    JNIEnv *env, jobject object) {
-  if (DEBUG) LOGV("%s", __FUNCTION__);
-  espeak_Cancel();
-
-  return JNI_TRUE;
+  return JNI_FALSE;
 }
 
 #ifdef __cplusplus

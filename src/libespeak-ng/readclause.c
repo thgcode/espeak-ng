@@ -140,6 +140,60 @@ static int IsRomanU(unsigned int c)
 	return 0;
 }
 
+static int UnstyleCharacter(int c)
+{
+	// Unicode <font> decompositions for mathematical bold and italic forms.
+	static const int latin_starts[] = {
+		0x1d400, // bold
+		0x1d434, // italic (italic h is U+210E)
+		0x1d468, // bold italic
+		0x1d4d0, // bold script
+		0x1d56c, // bold Fraktur
+		0x1d5d4, // sans-serif bold
+		0x1d608, // sans-serif italic
+		0x1d63c, // sans-serif bold italic
+	};
+	static const uint16_t greek[] = {
+		0x0391, 0x0392, 0x0393, 0x0394, 0x0395, 0x0396, 0x0397, 0x0398,
+		0x0399, 0x039a, 0x039b, 0x039c, 0x039d, 0x039e, 0x039f, 0x03a0,
+		0x03a1, 0x03f4, 0x03a3, 0x03a4, 0x03a5, 0x03a6, 0x03a7, 0x03a8,
+		0x03a9, 0x2207,
+		0x03b1, 0x03b2, 0x03b3, 0x03b4, 0x03b5, 0x03b6, 0x03b7, 0x03b8,
+		0x03b9, 0x03ba, 0x03bb, 0x03bc, 0x03bd, 0x03be, 0x03bf, 0x03c0,
+		0x03c1, 0x03c2, 0x03c3, 0x03c4, 0x03c5, 0x03c6, 0x03c7, 0x03c8,
+		0x03c9, 0x2202, 0x03f5, 0x03d1, 0x03f0, 0x03d5, 0x03f1, 0x03d6,
+	};
+
+	if (c == 0x210e)
+		return 'h';
+	if (c < 0x1d400 || c > 0x1d7f5)
+		return c;
+
+	if (c < 0x1d670 && c != 0x1d455) {
+		for (size_t i = 0; i < sizeof(latin_starts) / sizeof(latin_starts[0]); i++) {
+			int offset = c - latin_starts[i];
+			if (offset >= 0 && offset < 52)
+				return offset < 26 ? 'A' + offset : 'a' + offset - 26;
+		}
+	}
+	// The five Greek styles repeat the same sequence of letters and symbols.
+	if (c >= 0x1d6a8 && c <= 0x1d7c9)
+		return greek[(c - 0x1d6a8) % (sizeof(greek) / sizeof(greek[0]))];
+	if (c >= 0x1d7ce && c <= 0x1d7d7)
+		return '0' + c - 0x1d7ce;
+	if (c >= 0x1d7ec)
+		return '0' + c - 0x1d7ec;
+
+	switch (c)
+	{
+	case 0x1d6a4: return 0x0131; // italic dotless i
+	case 0x1d6a5: return 0x0237; // italic dotless j
+	case 0x1d7ca: return 0x03dc; // bold capital digamma
+	case 0x1d7cb: return 0x03dd; // bold small digamma
+	default: return c;
+	}
+}
+
 int Eof(void)
 {
 	if (ungot_char != 0)
@@ -632,6 +686,10 @@ int ReadClause(Translator *tr, char *buf, short *charix, int *charix_top, int n_
 		if (ignore_text)
 			continue;
 
+		// Normalize speech text before clause and word classification.
+		if (phoneme_mode == 0)
+			c1 = UnstyleCharacter(c1);
+
 		if ((c2 == '\n') && (option_linelength == -1)) {
 			// single-line mode, return immediately on NL
 			if ((terminator = clause_type_from_codepoint(c1)) == CLAUSE_NONE) {
@@ -849,6 +907,7 @@ int ReadClause(Translator *tr, char *buf, short *charix, int *charix_top, int n_
 						c_next = GetC(); // skip past space(s)
 					}
 				}
+				c_next = UnstyleCharacter(c_next);
 
 				if ((c1 == '.') && (nl_count < 2))
 					punct_data |= CLAUSE_DOT_AFTER_LAST_WORD;
@@ -860,7 +919,7 @@ int ReadClause(Translator *tr, char *buf, short *charix, int *charix_top, int n_
 						is_end_clause = false;
 					}
 
-					if (c1 == '.' && c_next == '\'' && text_decoder_peekc(p_decoder) == 's') {
+					if (c1 == '.' && c_next == '\'' && UnstyleCharacter(text_decoder_peekc(p_decoder)) == 's') {
 					 	// A special case to handle english acronym + genitive, eg. u.s.a.'s
 						// But avoid breaking clause handling if anything else follows the apostrophe.
 						is_end_clause = false;

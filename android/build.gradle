@@ -25,14 +25,41 @@ dependencies {
     androidTestImplementation 'org.hamcrest:hamcrest-all:1.3'
 }
 
+def releaseSigning = [
+    storeFile: providers.environmentVariable('ESPEAK_ANDROID_KEYSTORE').orNull,
+    storePassword: providers.environmentVariable('ESPEAK_ANDROID_STORE_PASSWORD').orNull,
+    keyAlias: providers.environmentVariable('ESPEAK_ANDROID_KEY_ALIAS').orNull,
+    keyPassword: providers.environmentVariable('ESPEAK_ANDROID_KEY_PASSWORD').orNull,
+]
+def hasReleaseSigning = releaseSigning.values().every { it }
+
 android {
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(releaseSigning.storeFile)
+                storePassword releaseSigning.storePassword
+                keyAlias releaseSigning.keyAlias
+                keyPassword releaseSigning.keyPassword
+            }
+        }
+    }
+
     compileSdk 34
     buildToolsVersion "34.0.0"
-    ndkVersion "26.1.10909125"
+    ndkVersion "25.1.8937393"
     namespace "com.reecedunn.espeak"
 
     buildFeatures {
         buildConfig = true
+    }
+
+    buildTypes {
+        release {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+        }
     }
 
     defaultConfig {
@@ -44,7 +71,7 @@ android {
         externalNativeBuild {
             cmake {
                 arguments "-DUSE_ASYNC:BOOL=OFF", "-DUSE_MBROLA:BOOL=OFF"
-                targets "ttsespeak", "espeak-data"
+                targets "ttsespeak"
             }
         }
     }
