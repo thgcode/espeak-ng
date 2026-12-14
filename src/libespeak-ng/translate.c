@@ -919,6 +919,25 @@ static int UpperCaseInWord(Translator *tr, char *word, int c)
 	return 0;
 }
 
+static ucd_property EmojiProperties(int c)
+{
+	return c >= 0x00a9 ? ucd_properties(c, ucd_lookup_category(c)) : 0;
+}
+
+static bool EmojiWordBoundary(ucd_property current, int previous_char, ucd_property previous, int previous_bytes)
+{
+	if (!(current & UCD_PROPERTY_EMOJI) ||
+	    !(current & (UCD_PROPERTY_EXTENDED_PICTOGRAPHIC | UCD_PROPERTY_REGIONAL_INDICATOR)))
+		return false;
+
+	if ((current & previous) & UCD_PROPERTY_REGIONAL_INDICATOR)
+		return previous_bytes == 8; // Each flag has two four-byte regional indicators.
+
+	return previous_char == 0x20e3 || previous_char == 0xe007f ||
+	       (previous & (UCD_PROPERTY_EXTENDED_PICTOGRAPHIC |
+	                    UCD_PROPERTY_EMOJI_MODIFIER | UCD_PROPERTY_REGIONAL_INDICATOR));
+}
+
 // Same as TranslateClause except we also get the clause terminator used (full stop, comma, etc.).
 // Used by espeak_TextToPhonemesWithTerminator.
 void TranslateClauseWithTerminator(Translator *tr, int *tone_out, char **voice_change, int *terminator_out)
@@ -961,7 +980,7 @@ void TranslateClauseWithTerminator(Translator *tr, int *tone_out, char **voice_c
 	static char voice_change_name[40];
 	int word_count = 0; // index into words
 
-	char sbuf[N_TR_SOURCE];
+	char sbuf[N_TR_SOURCE * 2]; // Allow for word separators inserted into the source text.
 
 	int terminator;
 	int tone;
@@ -1177,6 +1196,20 @@ void TranslateClauseWithTerminator(Translator *tr, int *tone_out, char **voice_c
 
 			if (char_inserted)
 				next_in = char_inserted;
+
+			if (c >= 0x00a9 && prev_out >= 0x00a9) {
+				ucd_property previous = EmojiProperties(prev_out);
+				// Standalone emoji use the same dictionary entry in either presentation.
+				// Keep selectors inside joined sequences and keycaps.
+				if ((c == 0xfe0e || c == 0xfe0f) && next_in != 0x200d &&
+				    (previous & UCD_PROPERTY_EXTENDED_PICTOGRAPHIC))
+					continue;
+
+				if (EmojiWordBoundary(EmojiProperties(c), prev_out, previous, ix - words[word_count].start)) {
+					c = ' ';
+					space_inserted = true;
+				}
+			}
 
 			// allow certain punctuation within a word (usually only apostrophe)
 			if (!IsAlpha(c) && !IsSpace(c) && (wcschr(tr->punct_within_word, c) == 0)) {
@@ -1458,7 +1491,7 @@ void TranslateClauseWithTerminator(Translator *tr, int *tone_out, char **voice_c
 				space_inserted = false;
 			}
 		} else {
-			if ((ix < (N_TR_SOURCE - 4)))
+			if (ix < (int)sizeof(sbuf) - 4)
 				ix += utf8_out(c, &sbuf[ix]);
 		}
 		if (pre_pause_add > pre_pause)
