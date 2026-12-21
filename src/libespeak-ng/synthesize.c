@@ -980,7 +980,7 @@ int DoSpect2(PHONEME_TAB *this_ph, int which, FMT_PARAMS *fmt_params,  PHONEME_L
 				modulation |= modn_flags; // before or after a glottal stop
 		}
 
-		len = frame_lengths[frameix];
+		len = (frame_lengths[frameix] * speed.frame_scale + 512) / 1024;
 		pitch_length += len;
 		amp_length += len;
 
@@ -1039,16 +1039,6 @@ void DoPhonemeMarker(int type, int char_posn, int length, char *name)
 		WcmdqInc();
 	}
 }
-
-#if USE_LIBSONIC
-void DoSonicSpeed(int value)
-{
-	// value, multiplier * 1024
-	wcmdq[wcmdq_tail][0] = WCMD_SONIC_SPEED;
-	wcmdq[wcmdq_tail][1] = value;
-	WcmdqInc();
-}
-#endif
 
 espeak_ng_STATUS DoVoiceChange(voice_t *v)
 {

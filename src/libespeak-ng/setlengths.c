@@ -45,7 +45,7 @@ static void SetSpeedMultiplier(int *x, int *wpm);
 extern int saved_parameters[];
 
 // convert from words-per-minute to internal speed factor
-// Use this to calibrate speed for wpm 80-450 (espeakRATE_MINIMUM - espeakRATE_MAXIMUM)
+// Use this to calibrate speed for wpm 80-450
 static const unsigned char speed_lookup[] = {
 	255, 255, 255, 255, 255, //  80
 	253, 249, 245, 242, 238, //  85
@@ -138,6 +138,13 @@ static const unsigned char wav_factor_350[] = {
 	 45                      // 450
 };
 
+#define CALIBRATED_WPM 450
+
+static int ScaleDuration(int duration, int scale)
+{
+	return (duration * scale + 512) / 1024;
+}
+
 static int len_speeds[3] = { 130, 121, 118 };
 
 void SetSpeed(int control)
@@ -145,7 +152,7 @@ void SetSpeed(int control)
 	int x;
 	int wpm;
 
-	speed.min_sample_len = espeakRATE_MAXIMUM;
+	speed.min_sample_len = 450;
 	speed.lenmod_factor = 110; // controls the effect of FRFLAG_LEN_MOD reduce length change
 	speed.lenmod2_factor = 100;
 
@@ -155,47 +162,12 @@ void SetSpeed(int control)
 
 	speed.min_pause = 5;
 
-	#if USE_LIBSONIC
-	int wpm_value = wpm;
-
 	if (voice->speed_percent > 0)
 		wpm = (wpm * voice->speed_percent)/100;
 
-	if (control & 2)
-		DoSonicSpeed(1 * 1024);
-	if ((wpm_value >= espeakRATE_MAXIMUM) || ((wpm_value > speed.fast_settings) && (wpm > 350))) {
-		int wpm2;
-		wpm2 = wpm;
-		wpm = espeakRATE_NORMAL;
-
-		// set special eSpeak speed parameters for Sonic use
-		// The eSpeak output will be speeded up by at least x2
-		x = 73;
-		if (control & 1) {
-			len_speeds[0] = (x * voice->speedf1)/256;
-			len_speeds[1] = (x * voice->speedf2)/256;
-			len_speeds[2] = (x * voice->speedf3)/256;
-		}
-		if (control & 2) {
-			double sonic;
-			sonic = ((double)wpm2)/wpm;
-			DoSonicSpeed((int)(sonic * 1024));
-			speed.pause_factor = 85;
-			speed.clause_pause_factor = espeakRATE_MINIMUM;
-			speed.min_pause = 22;
-			speed.min_sample_len = espeakRATE_MAXIMUM*2;
-			speed.wav_factor = 211;
-			speed.lenmod_factor = 210;
-			speed.lenmod2_factor = 170;
-		}
-		return;
-	}
-
-	#else
-	if (voice->speed_percent > 0)
-		wpm = (wpm * voice->speed_percent)/100;
-	#endif
-
+	if (wpm > espeakRATE_MAXIMUM)
+		wpm = espeakRATE_MAXIMUM;
+	int target_wpm = wpm;
 	SetSpeedMultiplier(&x, &wpm);
 
 	if (control & 1) {
@@ -204,14 +176,25 @@ void SetSpeed(int control)
 
 	if (control & 2) {
 		SetSpeedMods(&speed, voice->speedf1, wpm, x);
+		// Above the last calibrated rate, shorten native durations before synthesis.
+		speed.frame_scale = 1024;
+		if (target_wpm > CALIBRATED_WPM) {
+			int scale = (1024 * CALIBRATED_WPM + target_wpm / 2) / target_wpm;
+			speed.frame_scale = scale;
+			speed.wav_factor = ScaleDuration(speed.wav_factor, scale);
+			speed.min_sample_len = ScaleDuration(speed.min_sample_len, scale);
+			speed.pause_factor = ScaleDuration(speed.pause_factor, scale);
+			speed.clause_pause_factor = ScaleDuration(speed.clause_pause_factor, scale);
+			speed.min_pause = ScaleDuration(speed.min_pause, scale);
+		}
 	}
 }
 
 static void SetSpeedMultiplier(int *x, int *wpm) {
 	int wpm2;
 
-	if (*wpm > espeakRATE_MAXIMUM)
-		*wpm = espeakRATE_MAXIMUM;
+	if (*wpm > CALIBRATED_WPM)
+		*wpm = CALIBRATED_WPM;
 
 	wpm2 = *wpm;
 	if (*wpm > 359) wpm2 = 359;
@@ -263,7 +246,7 @@ static void SetSpeedMods(SPEED_FACTORS *speed, int voiceSpeedF1, int wpm, int x)
 		speed->wav_factor = wav_factor_350[wpm-350];
 
 	if (wpm >= 390) {
-		speed->min_sample_len = espeakRATE_MAXIMUM - (wpm - 400)/2;
+		speed->min_sample_len = 450 - (wpm - 400)/2;
 		if (wpm > 440)
 			speed->min_sample_len = 420 - (wpm - 440);
 	}

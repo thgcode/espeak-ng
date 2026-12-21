@@ -96,7 +96,7 @@ repository.
 3. Compile `espeak-ng`:
 
     ```bash
-    $ ./configure --prefix=/usr --without-async --without-mbrola --without-sonic
+    $ ./configure --prefix=/usr --without-async --without-mbrola
     $ make
     ```
 
@@ -126,7 +126,7 @@ repository.
 5. Recompile the `espeak-ng` library with `emconfigure` and `emmake`:
 
     ```bash
-    $ emconfigure ./configure --prefix=/usr --without-async --without-mbrola --without-sonic
+    $ emconfigure ./configure --prefix=/usr --without-async --without-mbrola
     $ emmake make src/libespeak-ng.la
     ```
 

@@ -274,7 +274,6 @@ void VoiceReset(int tone_only)
 	voice->samplerate = samplerate;
 	memset(voice->klattv, 0, sizeof(voice->klattv));
 
-	speed.fast_settings = espeakRATE_MAXIMUM;
 
 	voice->roughness = 2;
 
@@ -682,9 +681,7 @@ voice_t *LoadVoice(const char *vname, int control)
                 voice->klattv[KLATT_Kopen] -= 40;
                 break;
 #endif
-            case V_FAST:
-                sscanf(p, "%d", &speed.fast_settings);
-                SetSpeed(3);
+            case V_FAST: // Ignore the obsolete fast_test2 setting.
                 break;
 
             case V_MAINTAINER:

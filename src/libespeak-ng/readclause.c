@@ -367,7 +367,7 @@ static int AnnouncePunctuation(Translator *tr, int c1, int *c2_ptr, char *output
 			else if (punct_count < 4) {
 				buf[0] = 0;
 				if (embedded_value[EMBED_S] < 300)
-					sprintf(buf, "\001+10S"); // Speak punctuation name faster, unless we are already speaking fast.  It would upset Sonic SpeedUp
+					sprintf(buf, "\001+10S"); // Speak punctuation name faster, unless we are already speaking fast.
 
 				char buf2[80];
 				while (punct_count-- > 0) {

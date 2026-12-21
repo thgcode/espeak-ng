@@ -78,10 +78,8 @@ Optionally, you need:
     to enable audio output;
 2.  the speechPlayer development library to
     enable the speechPlayer Klatt implementation;
-3.  the [sonic](https://github.com/espeak-ng/sonic) development library to
-    enable sonic audio speed up support;
-4.  the `ronn` man-page markdown processor to build the man pages.
-5. sox (http://sox.sourceforge.net/) to enable audio output for SSML <audio> tag
+3.  the `ronn` man-page markdown processor to build the man pages.
+4. sox (http://sox.sourceforge.net/) to enable audio output for SSML <audio> tag
 
 To build the documentation, you need:
 
@@ -94,7 +92,6 @@ be installed using the following commands:
 |---------------|------------------------------------------------------------------|
 | autotools     | `sudo apt-get install make autoconf automake libtool pkg-config` |
 | c99 compiler  | `sudo apt-get install gcc g++`                                   |
-| sonic         | `sudo apt-get install libsonic-dev`                              |
 | ronn          | `sudo apt-get install ronn`                                      |
 | kramdown      | `sudo apt-get install kramdown`                                  |
 
@@ -195,11 +192,7 @@ The following `configure` options control which eSpeak NG features are enabled:
 | `--with-klatt`  | Enable Klatt formant synthesis.              | yes     |
 | `--with-speechplayer`  | Enable the speechPlayer Klatt implementation.              | yes     |
 | `--with-mbrola` | Enable MBROLA voice support.                 | yes     |
-| `--with-sonic`  | Use the sonic library to support higher WPM. | yes     |
 | `--with-async`  | Enable asynchronous commands.                | yes     |
-
-__NOTE:__ The `--with-sonic` option requires that the sonic library and header
-is accessible on the system.
 
 #### Extended Dictionary Configuration
 

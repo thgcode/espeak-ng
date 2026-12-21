@@ -335,7 +335,7 @@ typedef struct {
 	int lenmod_factor;
 	int lenmod2_factor;
 	int min_sample_len;
-	int fast_settings;	// TODO: rename this variable to better explain the purpose, or delete if there is none
+	int frame_scale; // duration relative to the calibrated rate, in 1/1024 units
 } SPEED_FACTORS;
 
 typedef struct {
@@ -409,7 +409,6 @@ extern const unsigned char env_fall[128];
 #define WCMD_EMBEDDED 12
 #define WCMD_MBROLA_DATA 13
 #define WCMD_FMT_AMPLITUDE 14
-#define WCMD_SONIC_SPEED 15
 #define WCMD_PHONEME_ALIGNMENT 16
 
 #define N_WCMDQ   170
@@ -438,10 +437,6 @@ void SetEmbedded(int control, int value);
 int FormantTransition2(frameref_t *seq, int *n_frames, unsigned int data1, unsigned int data2, PHONEME_TAB *other_ph, int which);
 
 void Write4Bytes(FILE *f, int value);
-
-#if USE_LIBSONIC
-void DoSonicSpeed(int value);
-#endif
 
 #define ENV_LEN  128    // length of pitch envelopes
 #define PITCHfall   0  // standard pitch envelopes

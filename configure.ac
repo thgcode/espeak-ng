@@ -40,10 +40,6 @@ AC_ARG_WITH([mbrola],
     [AS_HELP_STRING([--with-mbrola], [enable the MBROLA speech synthesizer @<:@default=yes@:>@])],
     [])
 
-AC_ARG_WITH([sonic],
-    [AS_HELP_STRING([--with-sonic], [enable the sonic library to speed up the audio @<:@default=yes@:>@])],
-    [])
-
 AC_ARG_WITH([async],
     [AS_HELP_STRING([--with-async], [enable support for async command processing @<:@default=yes@:>@])],
     [])
@@ -264,19 +260,6 @@ else
 	have_mbrola=yes
 fi
 
-if test "$with_sonic" = "no" ; then
-    have_sonic=no
-else
-    AC_CHECK_HEADERS([sonic.h],
-        [
-            SONIC_CFLAGS=-DUSE_LIBSONIC=1
-            AC_CHECK_LIB([sonic], [sonicCreateStream])
-            have_sonic=yes
-        ],[
-            have_sonic=no
-        ])
-fi
-AC_SUBST(SONIC_CFLAGS)
 
 AC_CHECK_HEADERS([valgrind/memcheck.h])
 
@@ -398,7 +381,6 @@ AC_MSG_NOTICE([
         C99 Compiler:                  ${CC}
         C99 Compiler flags:            ${CFLAGS}
 
-        Sonic:                         ${have_sonic}
         PCAudioLib:                    ${have_pcaudiolib}
 
         gradle (Android):              ${GRADLE}

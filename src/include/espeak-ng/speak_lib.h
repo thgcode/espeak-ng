@@ -81,7 +81,7 @@ Revision 12 (espeak-ng)
 
 // values for 'value' in espeak_SetParameter(espeakRATE, value, 0), nominally in words-per-minute
 #define espeakRATE_MINIMUM  80
-#define espeakRATE_MAXIMUM  450
+#define espeakRATE_MAXIMUM  960
 #define espeakRATE_NORMAL   175
 
 
@@ -440,7 +440,7 @@ ESPEAK_API espeak_ERROR espeak_SetParameter(espeak_PARAMETER parameter, int valu
    relative=1   Sets a relative value of the parameter.
 
    parameter:
-      espeakRATE:    speaking speed in word per minute.  Values 80 to 450.
+      espeakRATE:    speaking speed in word per minute.  Values 80 to 960.
 
       espeakVOLUME:  volume in range 0-200 or more.
                      0=silence, 100=normal full volume, greater values may produce amplitude compression or distortion

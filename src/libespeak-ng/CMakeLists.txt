@@ -96,11 +96,6 @@ if (USE_SPEECHPLAYER)
   target_link_libraries(espeak-ng PRIVATE speechPlayer)
 endif(USE_SPEECHPLAYER)
 
-if (HAVE_LIBSONIC AND USE_LIBSONIC)
-  target_link_libraries(espeak-ng PRIVATE ${SONIC_LIB})
-  target_include_directories(espeak-ng PRIVATE ${SONIC_INC})
-endif()
-
 if (HAVE_LIBPCAUDIO AND USE_LIBPCAUDIO)
   target_link_libraries(espeak-ng PRIVATE ${PCAUDIO_LIB})
   target_include_directories(espeak-ng PRIVATE ${PCAUDIO_INC})

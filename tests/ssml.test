@@ -59,10 +59,18 @@ test_ssml_audio "<prosody  50%><break 1000ms>" bc47aac0142243b31dd1930e3462abe54
 test_ssml_audio "<prosody 100%><break 1000ms>" c7b3e92d90063761e9744b40b17bc9204fe7d25b "<speak><prosody rate=\"100%\">Break<break time=\"1000ms\"/>test</prosody></speak>"
 test_ssml_audio "<prosody 200%><break 1000ms>" 64213dbaf593b139b0b21840ba938cf597f7ad35 "<speak><prosody rate=\"200%\">Break<break time=\"1000ms\"/>test</prosody></speak>"
 
-# Three cases following: HEAD#6a16cb3, libsonic 0.2.0-12, and --without-libsonic
-( test_ssml_audio "<prosody 260%><break 1000ms>" 4b4e30a2cfff1889972f013e514e81c1108283a4 "<speak><prosody rate=\"260%\">Break<break time=\"1000ms\"/>test</prosody></speak>" ) || \
-( test_ssml_audio "<prosody 260%><break 1000ms>" 9849f0d27f5641db6da1a8aea82578e83656d323 "<speak><prosody rate=\"260%\">Break<break time=\"1000ms\"/>test</prosody></speak>" ) || \
-( test_ssml_audio "<prosody 260%><break 1000ms>" 32a9c2887ec5b7d9d33d5503518ac0d384e43448 "<speak><prosody rate=\"260%\">Break<break time=\"1000ms\"/>test</prosody></speak>" ) || exit 1
+test_ssml_audio "<prosody 260%><break 1000ms>" 41ce588b40ac63b2e0b4b357212051fc35ec1bae "<speak><prosody rate=\"260%\">Break<break time=\"1000ms\"/>test</prosody></speak>"
+
+# Native synthesis should accelerate above 450 WPM and stop at 960.
+audio_bytes() {
+	ESPEAK_DATA_PATH=$(pwd) LD_LIBRARY_PATH=src:$LD_LIBRARY_PATH \
+		src/espeak-ng --stdout -v en -s "$1" "The quick brown fox jumps over the lazy dog." | wc -c
+}
+normal=$(audio_bytes 450)
+fast=$(audio_bytes 720)
+maximum=$(audio_bytes 960)
+[ "$maximum" -gt 44 ] && [ "$maximum" -lt "$fast" ] && [ "$fast" -lt "$normal" ] &&
+	[ "$(audio_bytes 1200)" -eq "$maximum" ] || exit 1
 
 # Test break multiplier
 test_ssml_audio "<break 1000ms> mul=10" 9f3b0f34eb605fcecfc573fc215626f634b46756 "<speak>Break<break time=\"1000ms\"/>test</speak>" "--ssml-break=10"

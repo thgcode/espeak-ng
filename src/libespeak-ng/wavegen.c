@@ -41,10 +41,6 @@
 #include "klatt.h"
 #endif
 
-#if USE_LIBSONIC
-#include "sonic.h"
-#endif
-
 #include "sintab.h"
 #include "speech.h"
 
@@ -122,11 +118,6 @@ static int echo_complete = 0;
 // pitch,speed,
 const int embedded_default[N_EMBEDDED_VALUES]    = { 0,     50, espeakRATE_NORMAL, 100, 50,  0,  0, 0, espeakRATE_NORMAL, 0, 0, 0, 0, 0, 0 };
 static const int embedded_max[N_EMBEDDED_VALUES] = { 0, 0x7fff, 2000, 300, 99, 99, 99, 0, 2000, 0, 0, 0, 0, 4, 0 };
-
-#if USE_LIBSONIC
-static sonicStream sonicSpeedupStream = NULL;
-static double sonicSpeed = 1.0;
-#endif
 
 // 1st index=roughness
 // 2nd index=modulation_type
@@ -281,13 +272,6 @@ void WcmdqStop(void)
 	wcmdq_tail = 0;
 	wavegen_resume = false;
 	echo_complete = 0;
-
-#if USE_LIBSONIC
-	if (sonicSpeedupStream != NULL) {
-		sonicDestroyStream(sonicSpeedupStream);
-		sonicSpeedupStream = NULL;
-	}
-#endif
 
 #if USE_MBROLA
 	if (mbrola_name[0] != 0)
@@ -1270,7 +1254,7 @@ void Write4Bytes(FILE *f, int value)
 	}
 }
 
-static int WavegenFill2(void)
+int WavegenFill(void)
 {
 	// Pick up next wavegen commands from the queue
 	// return: 0  output buffer has been filled
@@ -1380,17 +1364,6 @@ static int WavegenFill2(void)
 			if ((wdata.amplitude_fmt = q[1]) == 0)
 				wdata.amplitude_fmt = 100; // percentage, but value=0 means 100%
 			break;
-#if USE_LIBSONIC
-		case WCMD_SONIC_SPEED:
-			sonicSpeed = (double)q[1] / 1024;
-			if (sonicSpeedupStream && (sonicSpeed <= 1.0)) {
-				sonicFlushStream(sonicSpeedupStream);
-				int length = (out_end - out_ptr);
-				length = sonicReadShortFromStream(sonicSpeedupStream, (short*)out_ptr, length/2);
-				out_ptr += length * 2;
-			}
-			break;
-#endif
 		}
 
 		if (result == 0) {
@@ -1401,56 +1374,6 @@ static int WavegenFill2(void)
 	}
 
 	return 0;
-}
-
-#if USE_LIBSONIC
-// Speed up the audio samples with libsonic.
-static int SpeedUp(short *outbuf, int length_in, int length_out, int end_of_text)
-{
-	if (length_in > 0) {
-		if (sonicSpeedupStream == NULL)
-			sonicSpeedupStream = sonicCreateStream(22050, 1);
-		if (sonicGetSpeed(sonicSpeedupStream) != sonicSpeed)
-			sonicSetSpeed(sonicSpeedupStream, sonicSpeed);
-
-		sonicWriteShortToStream(sonicSpeedupStream, outbuf, length_in);
-	}
-
-	if (sonicSpeedupStream == NULL)
-		return 0;
-
-	if (end_of_text)
-		sonicFlushStream(sonicSpeedupStream);
-	return sonicReadShortFromStream(sonicSpeedupStream, outbuf, length_out);
-}
-#endif
-
-// Call WavegenFill2, and then speed up the output samples.
-int WavegenFill(void)
-{
-	int finished;
-#if USE_LIBSONIC
-	unsigned char *p_start;
-
-	p_start = out_ptr;
-#endif
-
-	finished = WavegenFill2();
-
-#if USE_LIBSONIC
-	if (sonicSpeed > 1.0) {
-		int length;
-		int max_length;
-
-		max_length = (out_end - p_start);
-		length =  2*SpeedUp((short *)p_start, (out_ptr-p_start)/2, max_length/2, finished);
-		out_ptr = p_start + length;
-
-		if (length >= max_length)
-			finished = 0; // there may be more data to flush
-	}
-#endif
-	return finished;
 }
 
 #pragma GCC visibility push(default)
