@@ -1,5 +1,23 @@
 # eSpeak NG Text-to-Speech
 
+**This is an experimental fork of eSpeak NG based on the 1.52.0 release.**
+
+## Changes since 1.52.0
+
+- **Speech rate** — Native synthesis now supports up to 960 words per minute
+  (WPM). Above 450 WPM, the engine shortens speech sounds and pauses directly.
+  This replaces Sonic audio processing and avoids the abrupt change in speech
+  at the old threshold.
+- **Android** — The TTS service handles cancellation and styled text more
+  reliably. New PowerShell scripts capture crash logs and sign release builds.
+  The signing script prompts for passwords.
+- **Emoji** — Adjacent emoji are read separately so repeated emoji keep
+  their full spoken names.
+- **Portuguese** — The fork reverts a batch of name additions to the
+  Portuguese pronunciation dictionary.
+
+## Contents
+
 - [Features](#features)
 - [Supported languages](docs/languages.md)
 - [Documentation](#documentation)
