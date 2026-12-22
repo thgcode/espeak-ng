@@ -47,7 +47,7 @@ android {
 
     compileSdk 34
     buildToolsVersion "34.0.0"
-    ndkVersion "25.1.8937393"
+    ndkVersion "26.1.10909125"
     namespace "com.reecedunn.espeak"
 
     buildFeatures {
@@ -71,7 +71,7 @@ android {
         externalNativeBuild {
             cmake {
                 arguments "-DUSE_ASYNC:BOOL=OFF", "-DUSE_MBROLA:BOOL=OFF"
-                targets "ttsespeak"
+                targets "ttsespeak", "espeak-data"
             }
         }
     }
