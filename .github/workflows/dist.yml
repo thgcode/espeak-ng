@@ -3,9 +3,9 @@ name: Dist
 on:
   workflow_dispatch:
   push:
-    branches: [ master ]
+    branches: [ thgcode ]
   pull_request:
-    branches: [ master ]
+    branches: [ thgcode ]
 
 env:
   deps: cmake libpcaudio-dev ronn kramdown python3
