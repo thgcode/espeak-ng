@@ -8,8 +8,8 @@
   (WPM). Above 450 WPM, the engine shortens speech sounds and pauses directly.
   This replaces Sonic audio processing and avoids the abrupt change in speech
   at the old threshold.
-- **Android** — The TTS service handles cancellation and styled text more
-  reliably. New PowerShell scripts capture crash logs and sign release builds.
+- **Android** — The TTS service handles cancellation more
+  reliably. Additionally, eSpeak can read styled text (bold and italic text). New PowerShell scripts capture crash logs and sign release builds.
   The signing script prompts for passwords.
 - **Emoji** — Adjacent emoji are read separately so repeated emoji keep
   their full spoken names.
